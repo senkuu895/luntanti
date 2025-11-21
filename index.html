@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>同人论坛体神器 V3 (图片+马甲版)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+    <script src="https://html2canvas.hertzen.com/dist/html2canvas.min.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+
+    <style>
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; background-color: #f3f4f6; }
+        .preview-phone { width: 375px; min-height: 600px; background-color: #fff; margin: 0 auto; }
+        .phone-frame-wrapper { width: 395px; padding: 10px; background: #1f2937; border-radius: 30px; margin: 0 auto; box-shadow: 0 10px 25px rgba(0,0,0,0.2); }
+        .screen-scroll { height: 700px; overflow-y: auto; border-radius: 20px; background: white; }
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .input-std { width: 100%; border: 1px solid #e5e7eb; border-radius: 0.5rem; padding: 0.5rem; font-size: 0.875rem; outline: none; }
+        .input-std:focus { border-color: #3b82f6; box-shadow: 0 0 0 2px rgba(59,130,246,0.1); }
+        
+        /* 图片上传隐形Input */
+        .file-input { display: none; }
+        .img-preview-box { width: 100%; height: 100%; object-fit: cover; }
+    </style>
+</head>
+<body class="pb-10">
+
+<div id="app" class="max-w-6xl mx-auto p-4">
+    <h1 class="text-2xl font-bold text-center text-gray-800 mb-6"><i class="fa-solid fa-wand-magic-sparkles text-purple-500"></i> 论坛体生成器 V3</h1>
+
+    <div class="flex flex-col lg:flex-row gap-6">
+        
+        <!-- 编辑区 -->
+        <div class="flex-1 flex flex-col gap-4 h-fit">
+            
+            <!-- 0. 马甲库 (新增功能) -->
+            <div class="bg-white p-4 rounded-xl shadow-sm border border-purple-100">
+                <h2 class="font-bold text-sm text-purple-600 mb-2"><i class="fa-solid fa-users"></i> 快捷马甲库 (点击切换)</h2>
+                <div class="flex gap-2 flex-wrap">
+                    <button v-for="(role, idx) in presets" :key="idx" @click="applyPreset(role)" 
+                        class="flex items-center gap-2 px-3 py-1.5 bg-gray-50 border rounded-full hover:bg-purple-50 hover:border-purple-300 transition text-xs cursor-pointer">
+                        <div class="w-4 h-4 rounded-full" :style="{backgroundColor: role.color}"></div>
+                        {{ role.name }}
+                    </button>
+                    <button @click="addPreset" class="text-xs text-gray-400 border border-dashed px-2 rounded-full hover:text-gray-600">+ 存当前</button>
+                </div>
+            </div>
+
+            <!-- 1. 发帖/回复控制台 -->
+            <div class="bg-white p-5 rounded-xl shadow-sm border border-gray-100">
+                <!-- Tab切换：主楼 vs 回复 -->
+                <div class="flex border-b mb-4">
+                    <button @click="mode='main'" :class="['flex-1 pb-2 text-sm font-bold', mode==='main'?'text-blue-600 border-b-2 border-blue-600':'text-gray-400']">编辑主楼</button>
+                    <button @click="mode='reply'" :class="['flex-1 pb-2 text-sm font-bold', mode==='reply'?'text-green-600 border-b-2 border-green-600':'text-gray-400']">添加回复</button>
+                </div>
+
+                <!-- 主楼编辑模式 -->
+                <div v-if="mode==='main'" class="space-y-3 animate-fade">
+                    <div class="grid grid-cols-2 gap-2">
+                        <input v-model="main.forumName" class="input-std" placeholder="论坛名">
+                        <input v-model="main.sectionName" class="input-std" placeholder="专区名">
+                    </div>
+                    <input v-model="main.title" class="input-std font-bold" placeholder="标题">
+                    <div class="flex gap-2 items-center">
+                        <!-- 头像上传 -->
+                        <div class="relative w-10 h-10 shrink-0 group cursor-pointer" @click="triggerFile('mainAvatar')">
+                            <div v-if="!main.avatarImg" class="w-full h-full rounded-full flex items-center justify-center text-white text-xs" :style="{backgroundColor: main.avatarColor}">{{main.author[0]}}</div>
+                            <img v-else :src="main.avatarImg" class="w-full h-full rounded-full object-cover">
+                            <div class="absolute inset-0 bg-black/30 rounded-full hidden group-hover:flex items-center justify-center text-white text-xs"><i class="fa-solid fa-camera"></i></div>
+                        </div>
+                        <input v-model="main.author" class="input-std" placeholder="楼主ID">
+                    </div>
+                    <textarea v-model="main.content" rows="4" class="input-std" placeholder="主楼内容"></textarea>
+                    
+                    <!-- 主楼配图上传 -->
+                    <div class="border border-dashed rounded-lg p-2 text-center cursor-pointer hover:bg-gray-50" @click="triggerFile('mainPostImg')">
+                         <div v-if="!main.postImg" class="text-xs text-gray-400"><i class="fa-regular fa-image"></i> 点击上传主楼配图 (可选)</div>
+                         <div v-else class="relative">
+                             <img :src="main.postImg" class="max-h-32 mx-auto rounded">
+                             <button @click.stop="main.postImg = ''" class="absolute top-0 right-0 bg-red-500 text-white w-5 h-5 rounded-full text-xs">×</button>
+                         </div>
+                    </div>
+                </div>
+
+                <!-- 回复编辑模式 -->
+                <div v-if="mode==='reply'" class="space-y-3 animate-fade">
+                     <div class="flex gap-2 items-center">
+                        <!-- 回复人头像上传 -->
+                        <div class="relative w-10 h-10 shrink-0 group cursor-pointer" @click="triggerFile('replyAvatar')">
+                            <div v-if="!replyDraft.avatarImg" class="w-full h-full rounded-full flex items-center justify-center text-white text-xs" :style="{backgroundColor: replyDraft.color}">{{replyDraft.name[0]||'?'}}</div>
+                            <img v-else :src="replyDraft.avatarImg" class="w-full h-full rounded-full object-cover">
+                            <div class="absolute inset-0 bg-black/30 rounded-full hidden group-hover:flex items-center justify-center text-white text-xs"><i class="fa-solid fa-camera"></i></div>
+                        </div>
+                        <div class="flex-1 grid grid-cols-2 gap-2">
+                             <input v-model="replyDraft.name" class="input-std" placeholder="昵称">
+                             <input v-model="replyDraft.time" class="input-std" placeholder="时间">
+                        </div>
+                    </div>
+                    <textarea v-model="replyDraft.content" rows="2" class="input-std" placeholder="回复内容"></textarea>
+                    
+                    <!-- 回复图片 & 选项 -->
+                    <div class="flex justify-between items-center">
+                        <button @click="triggerFile('replyImg')" class="text-xs text-gray-500 hover:text-blue-500 border px-2 py-1 rounded">
+                            <i class="fa-regular fa-image"></i> {{ replyDraft.postImg ? '已选图片(点击更换)' : '加图片' }}
+                        </button>
+                        <label class="flex items-center gap-1 text-xs text-red-500 cursor-pointer select-none">
+                            <input type="checkbox" v-model="replyDraft.isHot"> 🔥设为神评
+                        </label>
+                    </div>
+
+                    <button @click="addReply" class="w-full bg-green-500 text-white py-2 rounded-lg font-bold hover:bg-green-600">发送回复</button>
+                </div>
+                
+                <!-- 隐藏的文件输入框 -->
+                <input type="file" id="fileInput" accept="image/*" class="file-input" @change="handleFileChange">
+            </div>
+            
+            <!-- 回复列表管理 -->
+             <div v-if="replies.length > 0" class="bg-white p-4 rounded-xl shadow-sm max-h-60 overflow-y-auto">
+                 <div class="text-xs text-gray-400 mb-2 flex justify-between">
+                     <span>已生成 {{replies.length}} 楼</span>
+                     <span class="text-blue-400 cursor-pointer" @click="replies=[]">清空全部</span>
+                 </div>
+                 <div v-for="(r, i) in replies" :key="r.id" class="flex items-center gap-2 text-sm py-1 border-b border-gray-50 last:border-0">
+                     <span class="text-gray-400 w-6">#{{i+2}}</span>
+                     <span class="font-bold truncate w-16">{{r.name}}</span>
+                     <span class="truncate flex-1 text-gray-600">{{r.content || '[图片]'}}</span>
+                     <button @click="deleteReply(i)" class="text-red-400 hover:text-red-600"><i class="fa-solid fa-xmark"></i></button>
+                 </div>
+             </div>
+
+            <button @click="generateImage" class="w-full bg-blue-600 text-white py-3 rounded-xl font-bold hover:bg-blue-700 shadow-lg">
+                <i class="fa-solid fa-download"></i> 保存长图
+            </button>
+        </div>
+
+        <!-- 预览区 -->
+        <div class="flex-1 flex justify-center">
+            <div class="phone-frame-wrapper">
+                <div class="screen-scroll no-scrollbar">
+                    <div id="capture-area" class="preview-phone text-gray-800 flex flex-col min-h-full pb-12">
+                        <!-- 顶部 -->
+                        <div class="h-12 bg-[#2c3e50] flex items-center px-4 text-white justify-between shrink-0">
+                            <div class="flex items-center gap-3"><i class="fa-solid fa-bars"></i><span class="font-bold">{{ main.forumName }}</span></div>
+                            <i class="fa-solid fa-magnifying-glass"></i>
+                        </div>
+                        <div class="bg-blue-50 px-4 py-2 text-xs text-blue-600 font-medium flex items-center gap-1">
+                            <i class="fa-solid fa-house"></i> 首页 <span class="text-gray-300">/</span> {{ main.sectionName }}
+                        </div>
+
+                        <!-- 主楼 -->
+                        <div class="p-4 bg-white border-b-8 border-gray-100">
+                            <h1 class="text-lg font-bold leading-snug mb-3 text-gray-900">{{ main.title }}</h1>
+                            <div class="flex items-center mb-4">
+                                <div class="w-10 h-10 rounded-full overflow-hidden mr-3 shrink-0 flex items-center justify-center text-white font-bold text-sm" :style="{ backgroundColor: main.avatarImg ? 'transparent' : main.avatarColor }">
+                                    <img v-if="main.avatarImg" :src="main.avatarImg" class="w-full h-full object-cover">
+                                    <span v-else>{{ main.author[0] }}</span>
+                                </div>
+                                <div class="flex-1">
+                                    <div class="flex items-center gap-2"><span class="font-bold text-sm text-[#2c3e50]">{{ main.author }}</span><span class="text-[10px] bg-blue-100 text-blue-600 px-1 rounded">楼主</span></div>
+                                    <div class="text-xs text-gray-400 mt-0.5">{{ main.time }}</div>
+                                </div>
+                                <div class="text-gray-400 text-xs">#1</div>
+                            </div>
+                            <div class="text-[15px] leading-relaxed text-gray-800 whitespace-pre-wrap break-words mb-2">{{ main.content }}</div>
+                            <img v-if="main.postImg" :src="main.postImg" class="w-full rounded-lg mt-2 mb-2 border border-gray-100">
+                            
+                            <div class="flex justify-between items-center text-gray-400 text-sm pt-2 mt-2">
+                                <div class="flex gap-4 text-xs"><span><i class="fa-regular fa-eye"></i> {{main.views}}</span><span><i class="fa-regular fa-thumbs-up"></i> {{main.likes}}</span></div>
+                            </div>
+                        </div>
+
+                        <!-- 回复列表 -->
+                        <div class="bg-white">
+                            <div class="px-4 py-2 border-b border-gray-100 text-sm text-gray-500 bg-white sticky top-0 z-10 flex justify-between">
+                                <span>全部回复</span> <span class="text-gray-400">倒序浏览</span>
+                            </div>
+
+                            <div v-for="(r, i) in replies" :key="r.id" :class="['p-4 border-b border-gray-100 flex gap-3', r.isHot ? 'bg-red-50/30' : '']">
+                                <div class="w-9 h-9 rounded-full overflow-hidden shrink-0 mt-1 flex items-center justify-center text-white font-bold text-xs" :style="{ backgroundColor: r.avatarImg ? 'transparent' : r.color }">
+                                    <img v-if="r.avatarImg" :src="r.avatarImg" class="w-full h-full object-cover">
+                                    <span v-else>{{ r.name[0] }}</span>
+                                </div>
+                                <div class="flex-1 min-w-0">
+                                    <div class="flex justify-between items-start">
+                                        <div class="flex items-center gap-2">
+                                            <span class="font-bold text-sm text-[#2c3e50]">{{ r.name }}</span>
+                                            <span v-if="r.name === main.author" class="text-[10px] bg-blue-100 text-blue-600 px-1 rounded">楼主</span>
+                                            <span v-if="r.isHot" class="text-[10px] bg-red-500 text-white px-1 rounded"><i class="fa-solid fa-fire"></i> HOT</span>
+                                            <span class="text-xs text-gray-400 ml-1">{{ r.time }}</span>
+                                        </div>
+                                        <span class="text-xs text-gray-300">#{{ i + 2 }}</span>
+                                    </div>
+                                    <div class="text-[14px] leading-relaxed text-gray-800 mt-1 whitespace-pre-wrap break-words">{{ r.content }}</div>
+                                    <img v-if="r.postImg" :src="r.postImg" class="w-40 rounded-lg mt-2 border border-gray-100 cursor-pointer">
+                                    
+                                    <div class="mt-2 flex justify-end gap-4 text-gray-400 text-xs">
+                                        <span><i class="fa-regular fa-comment-dots"></i> 回复</span>
+                                        <span><i class="fa-regular fa-thumbs-up"></i> {{r.isHot ? '999+' : '赞'}}</span>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="h-10 flex items-center justify-center text-xs text-gray-300">- END -</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    const { createApp } = Vue;
+    createApp({
+        data() {
+            return {
+                mode: 'main', // main or reply
+                uploadTarget: '', // 记录当前正在上传图片的字段名
+                
+                // 主楼数据
+                main: {
+                    forumName: '匿名论坛', sectionName: '网友留言区', title: '【树洞】隔壁新搬来的邻居有点不对劲...',
+                    author: 'LZ', time: '2025-11-21 02:00', views: '4.2w', likes: '1056',
+                    content: '如题，半夜总是听到奇怪的声音，而且他每次看我的眼神都很拉丝...我是不是多想了？',
+                    avatarColor: '#60a5fa', avatarImg: null, postImg: null
+                },
+                
+                // 回复输入框草稿
+                replyDraft: { name: '路人甲', time: '1分钟前', content: '', color: '#9ca3af', avatarImg: null, postImg: null, isHot: false },
+                
+                // 生成的回复列表
+                replies: [
+                   { id: 1, name: '路人甲', time: '2分钟前', content: '前排吃瓜🍉', color: '#f87171', avatarImg: null, isHot: false },
+                   { id: 2, name: '福尔摩斯', time: '1分钟前', content: '楼主快展开说说，怎么个拉丝法？', color: '#34d399', avatarImg: null, isHot: true }
+                ],
+
+                // 马甲预设库 (默认几个)
+                presets: [
+                    { name: 'LZ', color: '#60a5fa', avatarImg: null },
+                    { name: '攻', color: '#1f2937', avatarImg: null }, 
+                    { name: '路人', color: '#9ca3af', avatarImg: null }
+                ]
+            }
+        },
+        methods: {
+            // 文件上传处理逻辑
+            triggerFile(target) {
+                this.uploadTarget = target;
+                document.getElementById('fileInput').click();
+            },
+            handleFileChange(event) {
+                const file = event.target.files[0];
+                if (!file) return;
+                const reader = new FileReader();
+                reader.onload = (e) => {
+                    const res = e.target.result;
+                    // 根据 target 判断是给哪里赋值
+                    if (this.uploadTarget === 'mainAvatar') this.main.avatarImg = res;
+                    else if (this.uploadTarget === 'mainPostImg') this.main.postImg = res;
+                    else if (this.uploadTarget === 'replyAvatar') this.replyDraft.avatarImg = res;
+                    else if (this.uploadTarget === 'replyImg') this.replyDraft.postImg = res;
+                    
+                    // 清空input防止重复上传同一张不触发change
+                    event.target.value = ''; 
+                };
+                reader.readAsDataURL(file);
+            },
+            // 应用马甲
+            applyPreset(role) {
+                // 如果在主楼模式，应用给楼主；如果在回复模式，应用给回复草稿
+                if (this.mode === 'main') {
+                    this.main.author = role.name;
+                    this.main.avatarColor = role.color;
+                    this.main.avatarImg = role.avatarImg;
+                } else {
+                    this.replyDraft.name = role.name;
+                    this.replyDraft.color = role.color;
+                    this.replyDraft.avatarImg = role.avatarImg;
+                }
+            },
+            // 添加马甲到库
+            addPreset() {
+                const source = this.mode === 'main' ? this.main : this.replyDraft;
+                const name = this.mode === 'main' ? source.author : source.name;
+                this.presets.push({
+                    name: name,
+                    color: source.color || source.avatarColor,
+                    avatarImg: source.avatarImg
+                });
+            },
+            addReply() {
+                if (!this.replyDraft.content && !this.replyDraft.postImg) return alert('写点啥吧');
+                this.replies.push({
+                    id: Date.now(),
+                    ...JSON.parse(JSON.stringify(this.replyDraft)) // 深拷贝
+                });
+                // 重置内容，但保留身份信息方便继续对话
+                this.replyDraft.content = '';
+                this.replyDraft.postImg = null;
+                this.replyDraft.isHot = false;
+            },
+            deleteReply(index) {
+                this.replies.splice(index, 1);
+            },
+            generateImage() {
+                const element = document.getElementById('capture-area');
+                html2canvas(element, { scale: 2, useCORS: true, backgroundColor: '#f3f4f6', windowWidth: 375 }).then(canvas => {
+                    const link = document.createElement('a');
+                    link.download = `论坛V3_${Date.now()}.png`;
+                    link.href = canvas.toDataURL();
+                    link.click();
+                });
+            }
+        }
+    }).mount('#app');
+</script>
+</body>
+</html>
